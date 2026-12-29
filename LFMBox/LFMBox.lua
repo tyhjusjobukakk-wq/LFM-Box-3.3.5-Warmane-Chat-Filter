@@ -45,7 +45,7 @@ local function RaidColor(raid)
 end
 
 local function Print(text)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100LFMBox:|r " .. text)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100LFM-Box:|r " .. text)
 end
 
 ---------------------------------------------------------------------------
@@ -428,7 +428,7 @@ boxRow:SetPoint("BOTTOMRIGHT")
 
 local boxEmpty = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 boxEmpty:SetPoint("CENTER", 0, CARD_GAP / 2)
-boxEmpty:SetText("LFMBox: waiting for raid groups")
+boxEmpty:SetText("LFM-Box: waiting for raid groups")
 
 -- Always placed by its top left corner, so it only grows downwards
 local function PlaceBox()
@@ -592,7 +592,7 @@ function Refresh()
     UpdateBox()
     if not frame:IsShown() then return end
 
-    title:SetText("LFMBox  |cffaab4c4" .. #sorted .. (#sorted == 1 and " raid group|r" or " raid groups|r"))
+    title:SetText("LFM-Box 3.3.5 Warmane Chat Filter  |cffaab4c4" .. #sorted .. (#sorted == 1 and " raid group|r" or " raid groups|r"))
     local top = LayoutTabs()
     scroll:SetPoint("TOPLEFT", 8, -top)
 

@@ -1,9 +1,9 @@
-# LFMBox
+# LFM-Box 3.3.5 Warmane Chat Filter
 
 A raid group finder for **World of Warcraft 3.3.5a** (Wrath of the Lich King).
-LFMBox reads LFM posts from chat and lists them in one window, one entry per player.
+LFM-Box reads LFM posts from chat and lists them in one window, one entry per player.
 
-![The LFMBox window](images/window.png)
+![The LFM-Box window](images/window.png)
 
 ## Download
 
@@ -11,6 +11,8 @@ Get the zip from the [latest release](../../releases/latest).
 
 1. Unzip it into `World of Warcraft\Interface\AddOns`, so that you have `Interface\AddOns\LFMBox\LFMBox.toc`.
 2. Restart the game, or type `/reload` if you are updating.
+
+The folder is called `LFMBox`. Keep that name, or the game will not load the addon.
 
 ## What it does
 
@@ -48,3 +50,5 @@ While the window is closed, a small movable box shows each new or changed post f
 | `/lfb reset` | Put the window, floating box and minimap button back |
 
 The pictures are drawn from the addon's code with made-up players. They are not in-game screenshots.
+
+This is an unofficial, fan-made addon. It is not affiliated with Warmane or Blizzard Entertainment.
