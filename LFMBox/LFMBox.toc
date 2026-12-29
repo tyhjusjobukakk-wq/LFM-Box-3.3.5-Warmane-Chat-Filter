@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## Title: LFM-Box 3.3.5 Warmane Chat Filter
 ## Notes: Sorts LFM, WTB, WTS, boost and guild posts from chat into one window, one entry per player.
-## Version: 1.13
+## Version: 1.14
 ## SavedVariablesPerCharacter: LFMBoxDB
 
 Parser.lua

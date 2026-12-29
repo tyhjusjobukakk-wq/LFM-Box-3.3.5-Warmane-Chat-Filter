@@ -54,17 +54,77 @@ local function FindAmount(text)
     if number then return number .. (number == "1" and " stack" or " stacks") end
 end
 
+-- The name ends at these: "Warrior via warmane trade only", "rooster /w me"
+local STOP_WORDS = { via = true, with = true, on = true, ["in"] = true, pst = true, whisper = true,
+    w = true, ["for"] = true, at = true, only = true, max = true, min = true, offer = true,
+    offers = true, cod = true, me = true, pay = true, paying = true, price = true }
+local SKIP_WORDS = { cheap = true, some = true, any = true, a = true, an = true, the = true }
+
+local function IsEdge(word)
+    return EDGE_WORDS[word:lower()] or SKIP_WORDS[word:lower()] or not word:find("%a")
+end
+
+-- Cuts a piece of text down to the name of what is traded, or nil
+local function CleanName(part, limit)
+    local words = {}
+    for word in part:gmatch("%S+") do
+        local lower = word:lower()
+        local stop = STOP_WORDS[lower] or lower:find("^/?w/") or lower == "/w"
+        if #words > 0 or not IsEdge(word) then
+            if stop then break end
+            words[#words + 1] = word
+        elseif stop and lower ~= "for" and not EDGE_WORDS[lower] then
+            break
+        end
+    end
+    while limit and #words > limit do table.remove(words) end
+    while #words > 0 and IsEdge(words[#words]) do table.remove(words) end
+    local name = table.concat(words, " ")
+    if #words >= 1 and #words <= 6 and #name >= 3 and #name <= 40 then return name end
+end
+
 -- The name in front of a price, when an item was typed instead of linked
 local function TypedName(text)
-    local part = text:match("([^,;/|&%+%(%)!%[%]]+)$") or ""
-    local words = {}
-    for word in part:gmatch("%S+") do words[#words + 1] = word end
-    while words[1] and (EDGE_WORDS[words[1]:lower()] or not words[1]:find("%a")) do table.remove(words, 1) end
-    while #words > 0 and (EDGE_WORDS[words[#words]:lower()] or not words[#words]:find("%a")) do
-        table.remove(words)
+    return CleanName(text:match("([^,;/|&%+%(%)!%[%]]+)$") or "")
+end
+
+-- What a post without links is about: the words after WTS or WTB
+local function Subject(text)
+    local lower, from = text:lower(), nil
+    for _, word in ipairs({ "wts", "wtb", "selling", "buying" }) do
+        local _, to = lower:find("%f[%a]" .. word .. "%f[%A]")
+        if to and (not from or to < from) then from = to end
     end
-    local name = table.concat(words, " ")
-    if #words >= 1 and #words <= 5 and #name >= 3 and #name <= 32 then return name end
+    if not from then return end
+    local rest = text:sub(from + 1):gsub("^[%s:%-]+", "")
+    local stop = #rest + 1
+    for _, pattern in ipairs({ "[%(%)%[%]!%?,;:|%+~%*]", "%.%s", "%.$", "%s%-+%s", "%s[%-=]+>" }) do
+        stop = math.min(stop, rest:find(pattern) or stop)
+    end
+    stop = math.min(stop, FindPrice(rest) or stop)
+    local after = rest:sub(stop):lower()
+    local amount = after:match("^%s*%(?%s*x%s*(%d+)%f[%W]") or after:match("^%s*%(?%s*(%d+)%s*x%f[%W]")
+    return CleanName(rest:sub(1, stop - 1), 6), amount and "x" .. amount
+end
+
+-- "[Battered Hilt]" typed by hand is treated like a link. When the same item is
+-- also linked in the post, it becomes that link.
+local function MarkTypedItems(msg)
+    local links, byName = {}, {}
+    local function Keep(link, name)
+        links[#links + 1] = link
+        byName[name:lower()] = byName[name:lower()] or link
+        return "\1" .. #links .. "\2"
+    end
+    msg = msg:gsub("(|c%x%x%x%x%x%x%x%x|H.-|h(.-)|h|r)", Keep):gsub("(|H.-|h(.-)|h)", Keep)
+    msg = msg:gsub("%[([^%[%]\1\2|]+)%]", function(name)
+        local link = byName["[" .. name:lower() .. "]"]
+        if link then return link end
+        if name:find("%a%a%a") and not name:find("/") and not name:lower():find("discord") then
+            return "|Htyped:" .. name .. "|h[" .. name .. "]|h"
+        end
+    end)
+    return (msg:gsub("\1(%d+)\2", function(index) return links[tonumber(index)] end))
 end
 
 local function IsJoiner(text)      -- nothing but "," "+" "and" between two links
@@ -74,7 +134,7 @@ end
 -- Returns a list of { name, link, color, id, amount, price }, and a price that
 -- belongs to the whole post ("[A] [B] [C] 5k").
 function ns.ParseItems(msg)
-    msg = msg:gsub("{[^{}]*}", " "):gsub("|T.-|t", " ")
+    msg = MarkTypedItems((msg:gsub("{[^{}]*}", " "):gsub("|T.-|t", " ")))
     -- Cut the message into links and the text that follows each of them
     local parts, init = { { text = "" } }, 1
     while true do
@@ -91,15 +151,20 @@ function ns.ParseItems(msg)
     local items, byLink, run, total = {}, {}, {}, nil
     local loose, looseCount = nil, 0      -- prices without an item name in front
     local function Typed(text)
+        local gold        -- "31.5k gold for 11 coins": the gold is what is sold
         while true do
             local from, to, price = FindPrice(text)
             if not from then return end
             local name = TypedName(text:sub(1, from - 1))
             if name then
                 items[#items + 1] = { name = name, price = price }
+            elseif gold and price:find("coins") then
+                items[#items + 1] = { name = gold, price = price }
+                looseCount = looseCount - 1
             else
                 loose, looseCount = price, looseCount + 1
             end
+            gold = not name and price:find("gold$") and price or nil
             text = text:sub(to + 1)
         end
     end
@@ -139,6 +204,17 @@ function ns.ParseItems(msg)
         if part.lead and part.link then byLink[part.link].amount = part.lead end
         Typed(text)
     end
-    if #items == 0 and looseCount == 1 then total = loose end
+    for _, item in ipairs(items) do
+        if item.link and item.link:find("^typed:") then item.link, item.full, item.color = nil, nil, nil end
+    end
+    if #items == 0 then
+        local price = looseCount == 1 and loose or nil
+        local name, amount = Subject(parts[1].text)
+        if name then
+            items[1] = { name = name, amount = amount, price = price }
+        else
+            total = price
+        end
+    end
     return items, total
 end
