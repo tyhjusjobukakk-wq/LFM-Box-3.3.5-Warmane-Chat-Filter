@@ -25,6 +25,10 @@ ns.RAID_ORDER = {
     "Kara", "ZA", "SSC", "TK", "Hyjal", "BT", "SWP", "MC", "BWL", "AQ", "ZG",
 }
 
+function ns.RaidOfWord(word)
+    return RAIDS[word]
+end
+
 function ns.IsRaidWord(word)
     return RAIDS[word] ~= nil
 end

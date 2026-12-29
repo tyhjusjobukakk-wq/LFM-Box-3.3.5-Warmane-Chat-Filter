@@ -1,9 +1,11 @@
 ## Interface: 30300
 ## Title: LFM-Box 3.3.5 Warmane Chat Filter
-## Notes: Collects raid LFM posts from chat into one window, one line per player.
-## Version: 1.11
+## Notes: Sorts LFM, WTB, WTS, boost and guild posts from chat into one window, one entry per player.
+## Version: 1.13
 ## SavedVariablesPerCharacter: LFMBoxDB
 
 Parser.lua
 Details.lua
+Trade.lua
+Items.lua
 LFMBox.lua

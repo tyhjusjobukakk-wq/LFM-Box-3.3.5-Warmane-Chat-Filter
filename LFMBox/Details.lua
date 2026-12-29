@@ -14,7 +14,7 @@ local ROLE_ORDER = { "Tank", "Healer", "DPS", "Melee", "Ranged" }
 local ROLES = {}
 Words(ROLES, "tank tanks mt ot tanque tanques", "Tank")
 Words(ROLES, "heal heals healer healers healz heala", "Healer")
-Words(ROLES, "dps dd dds dmg damage", "DPS")
+Words(ROLES, "dps dpss dd dds dmg damage", "DPS")
 Words(ROLES, "melee melees meele mele mdps mdd", "Melee")
 Words(ROLES, "ranged range ranges rdps rdd caster casters", "Ranged")
 
@@ -105,7 +105,7 @@ local LONE = {
 local ITEMS = {}
 Words(ITEMS, "sfs shadowfrost shard shards", { "SFS" })
 Words(ITEMS, "boe boes", { "BoE" })
-Words(ITEMS, "primo primos primordial primordials saronite saronites", { "Primo" })
+Words(ITEMS, "primo primos primordial primordials saronite saronites p", { "Primo" })
 Words(ITEMS, "bp", { "BoE", "Primo" })       -- also "B.P", "B+P", "B-P"
 Words(ITEMS, "dbw", { "DBW" })
 Words(ITEMS, "dfo", { "DFO" })
@@ -124,7 +124,7 @@ Words(ITEMS, "fragment fragments frag frags", { "Fragments" })
 Words(ITEMS, "token tokens mark marks", { "Tokens" })
 
 local RESERVED = {}
-Words(RESERVED, "res ress rez rezz resed ressed resd reserve reserved reserves hr", true)
+Words(RESERVED, "res ress rez rezz resed ressed resd reserv reserve reserved reserves hr", true)
 local NOTHING = {}
 Words(NOTHING, "nothing noting nothin none no not zero 0", true)
 -- May stand between items: "SFS and BoE are res"
@@ -364,6 +364,8 @@ function ns.ParseDetails(msg)
     text = text:gsub("%d+%s*/%s*(%d+)", function(total)
         if total == "10" or total == "12" or total == "25" then return " " end
     end)
+    -- "demo/retry" means ret; a lone "retry" is just the word
+    text = text:gsub("/%s*retry%f[%W]", "/ret"):gsub("%f[%w]retry%s*/", "ret/")
     text = text:gsub("%f[%w]b%s*[%.%+%-/&]%s*p%f[%W]", "bp")
 
     local gear
