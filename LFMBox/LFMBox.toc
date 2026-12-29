@@ -1,0 +1,9 @@
+## Interface: 30300
+## Title: LFMBox
+## Notes: Collects raid LFM posts from chat into one window, one line per player.
+## Version: 1.10
+## SavedVariablesPerCharacter: LFMBoxDB
+
+Parser.lua
+Details.lua
+LFMBox.lua
