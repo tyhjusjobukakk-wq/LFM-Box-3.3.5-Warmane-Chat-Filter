@@ -42,6 +42,7 @@ local WANTED = {
 -- Sellers and guild recruitment are always skipped.
 local BLOCKED = {
     wts = true, wtb = true, wtt = true, selling = true,
+    wtsell = true, wtsel = true, wtselling = true, wtss = true, wtbuy = true, wtbuying = true, wtbb = true,
     recruiting = true, recruits = true, recruitment = true,
 }
 
@@ -69,6 +70,19 @@ local function Tokenize(text)
         tokens[#tokens + 1] = token
     end
     return tokens
+end
+
+-- "LOD", Light of Dawn: the whole of ICC 25 heroic. Returns nil when the word
+-- only asks for the achievement: "ICC 25, link LOD", "LOD achiev required".
+local ASKS_BEFORE = { link = true, have = true, having = true, with = true, w = true }
+local function IsLodRun(tokens)
+    for i, token in ipairs(tokens) do
+        local after = tokens[i + 1] or ""
+        if token == "lod" and not ASKS_BEFORE[tokens[i - 1] or ""]
+            and not after:find("^ac[hi]") and not after:find("^arch") and not after:find("^req") then
+            return true
+        end
+    end
 end
 
 local function FindRaid(tokens)
@@ -107,7 +121,8 @@ function ns.ParseLFM(msg)
     -- Link names like [The Frozen Throne (25 player)] would confuse the raid
     -- size, so look at the typed text first and only then at the links.
     local clean = ns.CleanText(msg)
-    local typed = Tokenize(ns.CleanText((msg:gsub("|H.-|h.-|h", " "))))
+    local typed = ns.CleanText((msg:gsub("|H.-|h.-|h", " "))):lower()
+    typed = Tokenize((typed:gsub("light of the dawn", "lod"):gsub("light of dawn", "lod")))
     local all = Tokenize(clean)
 
     local has = {}
@@ -124,6 +139,8 @@ function ns.ParseLFM(msg)
 
     local tokens = typed
     local raid, index = FindRaid(tokens)
+    local lod = IsLodRun(tokens)
+    if not raid and lod then return "ICC 25 HC", clean end
     if not raid then
         -- [Sartharion Must Die!] and friends are the weekly raid quest
         if clean:lower():find("must die") then return "Weekly", clean end
@@ -140,5 +157,6 @@ function ns.ParseLFM(msg)
         if after == "man" or after == "m" then after = tokens[sizeIndex + 2] end
         if HEROIC[after] then label = label .. " HC" end
     end
+    if lod and (label == "ICC" or label == "ICC 25") and not has.nm then label = "ICC 25 HC" end
     return label, clean
 end

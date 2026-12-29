@@ -10,7 +10,7 @@ local CARD_PADDING = 6
 local CARD_GAP = 4
 local TEXT_LEFT = 12
 local TAB_HEIGHT = 20
-local MIN_WIDTH, MIN_HEIGHT = 500, 250
+local MIN_WIDTH, MIN_HEIGHT = 500, 316
 local LIST_LEFT = 94         -- the list starts right of the category tabs
 local NAME_WIDTH = 130       -- room for "/w Name"
 local SCROLL_STEP = 60
@@ -42,10 +42,13 @@ local RAID_COLORS = {
 }
 local CATEGORY_COLORS = {
     LFM   = { 1.00, 0.82, 0.00 },
+    PvP   = { 1.00, 0.36, 0.36 },
     WTB   = { 0.42, 0.78, 1.00 },
     WTS   = { 1.00, 0.58, 0.28 },
     Boost = { 0.80, 0.52, 1.00 },
     Guild = { 0.35, 0.90, 0.42 },        -- like guild chat
+    Social = { 0.36, 0.86, 0.84 },
+    Scam  = { 1.00, 0.50, 0.72 },
 }
 local OTHER_RAID_COLOR = { 0.78, 0.80, 0.85 }
 
@@ -177,8 +180,8 @@ local function NeedLines(needs)
     return lines
 end
 
--- Addons may not write to the clipboard, so a right-click on a name shows it
--- selected in a small box, ready for Ctrl+C.
+-- Addons may not write to the clipboard, so a right-click on a name or a click
+-- on a web link shows it selected in a small box, ready for Ctrl+C.
 local copy = CreateFrame("Frame", nil, UIParent)
 copy:SetWidth(170)
 copy:SetHeight(48)
@@ -212,6 +215,7 @@ copyEdit:SetScript("OnChar", function(self, char)
 end)
 
 local function ShowCopy(name)
+    copy:SetWidth(math.max(170, math.min(420, #name * 7 + 30)))       -- links are longer
     local x, y = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
     copy:ClearAllPoints()
@@ -358,7 +362,9 @@ local function CreateItemLine(row)
     line.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     line.price:SetPoint("LEFT", line, "RIGHT", 12, 0)
     line:SetScript("OnClick", function(self, button)
-        if self.item and self.item.link then
+        if self.item and self.item.url then
+            ShowCopy(self.item.url)
+        elseif self.item and self.item.link then
             SetItemRef(self.item.link, self.item.full, button, DEFAULT_CHAT_FRAME)
         end
     end)
@@ -376,7 +382,7 @@ local function FillItems(row, items, y)
         if item.link then line.icon:Show() else line.icon:Hide() end
         line.name:SetText(item.color and "|cff" .. item.color .. item.name .. "|r" or item.name)
         line:SetWidth(MARK_SIZE + 6 + math.ceil(line.name:GetStringWidth()))
-        line:EnableMouse(item.link and true or false)
+        line:EnableMouse((item.link or item.url) and true or false)
         line.price:SetText((item.amount and item.amount .. "   " or "")
             .. (item.price and "|cffffd100" .. item.price .. "|r" or ""))
         line:Show()
@@ -405,7 +411,7 @@ local function IsOnPage(post, name)
 end
 
 local function PostColor(post)
-    if post.label then return RaidColor(RaidOf(post)) end
+    if post.label and (post.category == "LFM" or post.category == "Boost") then return RaidColor(RaidOf(post)) end
     local color = CATEGORY_COLORS[post.category]
     return color[1], color[2], color[3]
 end
@@ -474,7 +480,7 @@ local function FillRow(row, post, width, alpha)
     row.age:SetText(FormatAge(now - post.seen))
 
     FillNeeds(row, post.details.needs, y + NAME_LINE + 1)
-    FillItems(row, post.items or {}, y + NAME_LINE + 1)
+    FillItems(row, post.items or {}, y + NAME_LINE + 1 + #NeedLines(post.details.needs) * NEED_LINE)
 
     if now - post.changed < HIGHLIGHT_SECONDS then
         row.bg:SetTexture(0.21, 0.19, 0.11, alpha)
@@ -902,7 +908,9 @@ local function ReadPost(name, msg)
     if not category then return end
     local post = { name = name, category = category, raw = msg, text = text,
         label = label, guild = guild, page = page }
-    if category == "LFM" or category == "Guild" then
+    if category == "PvP" then
+        post.details, post.price = ns.PvPDetails(msg), price        -- price: the rating
+    elseif category == "LFM" or category == "Guild" then
         post.details = ns.ParseDetails(msg)
         -- Guild posts name classes and roles in passing; only trust "need ..."
         if category == "Guild" and not msg:lower():find("%f[%a]need") then post.details.needs = {} end
@@ -911,8 +919,19 @@ local function ReadPost(name, msg)
     end
     if category == "WTS" or category == "WTB" then
         post.items, post.price = ns.ParseItems(msg)     -- prices stand behind the items
-    elseif price then
+    elseif price and category ~= "PvP" then
         post.price = price .. " gold"
+    end
+    if category == "Scam" then
+        post.items = {}
+        for _, accused in ipairs(ns.FindAccused(msg)) do
+            post.items[#post.items + 1] = { name = (label == "Ninja" and "Ninja: " or "Scammer: ") .. accused, url = accused,
+                color = "ff4040", amount = "|cff8c8c8cclick to copy|r" }
+        end
+    end
+    for _, url in ipairs(ns.FindLinks(msg)) do
+        post.items = post.items or {}
+        table.insert(post.items, { name = url, url = url, color = "59b8ff", amount = "|cff8c8c8cclick to copy|r" })
     end
     return post
 end
@@ -984,10 +1003,11 @@ end
 ---------------------------------------------------------------------------
 local LAST_CHANNEL = 10
 local CHECK_HEIGHT = 22
+local MENU_COLUMN = 195        -- channels on the left, kinds of posts on the right
 
 local menu = CreateFrame("Frame", "LFMBoxMenu", frame)
-menu:SetWidth(210)
-menu:SetHeight(100 + (LAST_CHANNEL + 1 + #ns.CATEGORIES) * CHECK_HEIGHT)
+menu:SetWidth(MENU_COLUMN * 2)
+menu:SetHeight(100 + (#ns.CATEGORIES * 2 + 1) * CHECK_HEIGHT)
 menu:SetPoint("TOPLEFT", frame, "TOPRIGHT", 2, 0)
 menu:SetFrameStrata("DIALOG")
 menu:SetClampedToScreen(true)
@@ -1008,9 +1028,9 @@ local function CreateMenuButton(parent, text, width, onClick)
     return button
 end
 
-local clearButton = CreateMenuButton(menu, "Clear", 92, ClearPosts)
+local clearButton = CreateMenuButton(menu, "Clear", MENU_COLUMN - 15, ClearPosts)
 clearButton:SetPoint("TOPLEFT", 10, -12)
-local resetButton = CreateMenuButton(menu, "Reset", 92, ResetWindow)
+local resetButton = CreateMenuButton(menu, "Reset", MENU_COLUMN - 15, ResetWindow)
 resetButton:SetPoint("TOPRIGHT", -10, -12)
 
 local scanTitle = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1044,29 +1064,41 @@ for number = 1, LAST_CHANNEL do
     end)
 end
 
--- Which new posts the floating box shows. None ticked: no box at all.
-local boxTop = 68 + (LAST_CHANNEL + 1) * CHECK_HEIGHT
-local boxTitle = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-boxTitle:SetPoint("TOPLEFT", 12, -boxTop)
-boxTitle:SetText("When closed, show new:")
-
-local boxChecks = {}
-for index, category in ipairs(ns.CATEGORIES) do
-    local check = CreateCheck(1, function(self)
-        db.boxShow[category] = self:GetChecked() and true or nil
-        UpdateBox()
-    end)
-    check:SetPoint("TOPLEFT", 10, -boxTop - 16 - (index - 1) * CHECK_HEIGHT)
-    check.label:SetText(category)
-    check.label:SetTextColor(unpack(CATEGORY_COLORS[category]))
-    boxChecks[category] = check
+-- A title and one tick per kind of post, in the right column.
+-- setting is the name of a table in the saved settings: { LFM = true, ... }
+local kindChecks = {}
+local function CreateKindChecks(text, top, setting)
+    local kindTitle = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    kindTitle:SetPoint("TOPLEFT", MENU_COLUMN + 7, -top)
+    kindTitle:SetText(text)
+    for index, category in ipairs(ns.CATEGORIES) do
+        local check = CreateCheck(1, function(self)
+            db[setting][category] = self:GetChecked() and true or nil
+            UpdateBox()
+        end)
+        check:SetPoint("TOPLEFT", MENU_COLUMN + 5, -top - 16 - (index - 1) * CHECK_HEIGHT)
+        check.label:SetText(category)
+        check.label:SetTextColor(unpack(CATEGORY_COLORS[category]))
+        check.setting, check.category = setting, category
+        kindChecks[#kindChecks + 1] = check
+    end
 end
+CreateKindChecks("When closed, show new:", 42, "boxShow")     -- none ticked: no box at all
+local hideTop = 42 + 28 + #ns.CATEGORIES * CHECK_HEIGHT
+CreateKindChecks("Hide from chat:", hideTop, "hideChat")
+local foreignCheck = CreateCheck(1, function(self)
+    db.hideForeign = self:GetChecked() and true or false
+end)
+foreignCheck:SetPoint("TOPLEFT", MENU_COLUMN + 5, -hideTop - 16 - #ns.CATEGORIES * CHECK_HEIGHT)
+foreignCheck.label:SetText("Other faction in /yell")
+foreignCheck.label:SetTextColor(1.00, 0.25, 0.25)      -- like yells
 
 local function UpdateMenu()
-    for category, check in pairs(boxChecks) do
-        check:SetChecked(db.boxShow[category])
+    for _, check in ipairs(kindChecks) do
+        check:SetChecked(db[check.setting][check.category])
     end
     yellCheck:SetChecked(db.yell)
+    foreignCheck:SetChecked(db.hideForeign)
     for number, check in ipairs(channelChecks) do
         local id, name = GetChannelName(number)
         check:SetChecked(db.channels[number])
@@ -1090,6 +1122,44 @@ menuButton:SetPoint("TOPRIGHT", -32, -7)
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
+local function IsScanned(event, number)
+    if event == "CHAT_MSG_CHANNEL" then return db.channels[number] end
+    return db.yell
+end
+
+-- A language this character does not understand: the game turns it into
+-- gibberish, "[Common] BOR V VIL ...". That is how the other faction looks.
+local function IsForeign(language)
+    if not language or language == "" or language == "Universal" then return false end
+    local count = GetNumLanguages()
+    for index = 1, count do
+        if GetLanguageByIndex(index) == language then return false end
+    end
+    return count > 0
+end
+
+-- Hides ads from the chat windows. Only what is listed here is hidden: this
+-- frame gets the message by itself, no matter what the chat windows do with it.
+-- The game asks once per chat window, so the last answer is kept.
+local lastMsg, lastCategory
+local function HideFromChat(_, event, msg, author, language, _, _, _, _, number)
+    if not db or not msg then return end
+    if not author or author == "" or author == UnitName("player") then return end
+    if event == "CHAT_MSG_YELL" and IsForeign(language) then
+        return db.hideForeign or nil
+    end
+    if not next(db.hideChat) then return end
+    if not IsScanned(event, number) then return end
+    if msg ~= lastMsg then
+        local category, label = ns.Classify(msg)
+        lastMsg = msg
+        lastCategory = category and ns.IsAd(msg, category, label) and category or nil
+    end
+    if lastCategory and db.hideChat[lastCategory] then return true end
+end
+ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL", HideFromChat)
+ChatFrame_AddMessageEventFilter("CHAT_MSG_YELL", HideFromChat)
+
 -- Separate, always-visible frame: OnUpdate does not run on a hidden window.
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
@@ -1109,6 +1179,7 @@ events:SetScript("OnEvent", function(self, event, ...)
             db.boxShow = { LFM = db.floating ~= false or nil }
             db.floating = nil
         end
+        db.hideChat = db.hideChat or {}      -- nothing is hidden until it is ticked
         db.tab = db.tab or "All"
         db.category = db.category or "LFM"
         db.posts = db.posts or {}
@@ -1127,13 +1198,8 @@ events:SetScript("OnEvent", function(self, event, ...)
     if not db then return end
     local msg, author = ...
     if not msg or not author or author == "" then return end
-    if event == "CHAT_MSG_CHANNEL" then
-        local number = select(8, ...)
-        if not db.channels[number] then return end
-    elseif not db.yell then
-        return
-    end
-    AddPost(author, msg)
+    if event == "CHAT_MSG_YELL" and IsForeign((select(3, ...))) then return end     -- gibberish
+    if IsScanned(event, select(8, ...)) then AddPost(author, msg) end
 end)
 
 local elapsedTotal = 0

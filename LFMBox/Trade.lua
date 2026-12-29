@@ -1,21 +1,24 @@
 local ADDON, ns = ...
 
 -- Order of the tabs on the left
-ns.CATEGORIES = { "LFM", "WTB", "WTS", "Boost", "Guild" }
+ns.CATEGORIES = { "LFM", "PvP", "WTB", "WTS", "Boost", "Guild", "Social", "Scam" }
 
 local function Words(list)
     local set = {}
     for word in list:gmatch("%S+") do set[word] = true end
     return set
 end
-local BUY = Words("wtb buying")
-local SELL = Words("wts selling")
+local BUY = Words("wtb wtbuy wtbuying wtbb buying kupujem compro")
+local SELL = Words("wts wtsell wtsel wtselling wtss selling prodajem vendo")
 local ASKING = Words("anyone anybody any1 someone who whos")      -- "anyone selling ...?"
 local HEROIC = Words("hc h hm heroic")
 local BOOST = Words("boost boosts boosting boosted carry carries gdkp")
 local RECRUIT = Words("recruiting recruits recruit recruitment recrute recruting "
-    .. "recluta reclutando reclutamos rekrutuje rekrutiert")
-local GUILD = Words("guild guilds guilda guilde gilde gildia hermandad")
+    .. "recluta reclutando reclutamos rekrutuje rekrutiert recruta recrutando recrutement")
+local GUILD = Words("gild gilda gildas gilde gildia gildija hermandad cech ceh")
+-- "looks for" in other languages; only counts next to a guild word
+local GUILD_SEARCH = Words("iesko ieskome hleda hledame szuka szukamy cerca cerchiamo busca buscamos sucht suchen "
+    .. "trazi trazimo cauta recherche keres")
 local RUN = Words("run runs spot spots seat seats raid")
 local SEARCH = Words("lf lfm looking need needs seeking searching")
 
@@ -62,7 +65,7 @@ end
 local function RaidsIn(text)
     local list, seen = {}, {}
     for word in text:lower():gmatch("%a+") do
-        local raid = ns.RaidOfWord(word)
+        local raid = word == "lod" and "ICC" or ns.RaidOfWord(word)      -- LOD is ICC 25 HC
         if raid and not seen[raid] then
             seen[raid] = true
             list[#list + 1] = raid
@@ -100,9 +103,11 @@ end
 -- Returns category, label, text, price, guild, page(s)
 function ns.Classify(msg)
     local clean = ns.CleanText(msg)
+    local scam = ns.ParseScam(msg)
+    if scam then return "Scam", scam, DisplayText(msg) end
     local typed = ns.CleanText((msg:gsub("|H.-|h.-|h", " "))):lower()
     local sell, boost, recruit, search, guild
-    local first, run, previous
+    local first, run, previous, searchGuild
     for word in typed:gmatch("%a+") do
         if BUY[word] then first = first or "WTB" end
         if SELL[word] then
@@ -115,23 +120,30 @@ function ns.Classify(msg)
         if BOOST[word] then boost = true end
         if RECRUIT[word] then recruit = true end
         if SEARCH[word] then search = true end
-        if GUILD[word] then guild = true end
+        if GUILD[word] or word:find("^guild") then guild = true end
+        if GUILD_SEARCH[word] then searchGuild = true end
         if RUN[word] then run = true end
         previous = word
     end
     local text = DisplayText(msg)
     local guildName = clean:match(">>%s*(.-)%s*<<") or clean:match("<%s*([^<>]-)%s*>")
     if guildName and #guildName < 2 then guildName = nil end
-    if not first and (recruit or (guild and guildName)) then
+    local social = not first and not boost and not recruit and ns.ParseSocial(msg) or nil
+    if social and ns.IsSocialFirst(msg, social) then return "Social", social, text end
+    local pvp, rating
+    if not first and not boost then pvp, rating = ns.ParsePvP(msg) end
+    if not first and (recruit or (guild and guildName)) and not (pvp and not guild and not guildName) then
         return "Guild", nil, text, nil, guildName
     end
     local label = ns.ParseLFM(msg)
     local dungeon = not first and DungeonLabel(msg)
     if dungeon and not (label and label:find("%d")) then return "LFM", dungeon, clean, nil, nil, "Dungeons" end
+    if label and pvp == "World PvP" and not label:find("%d") then label = nil end      -- "world pvp in icecrown"
     if label then return "LFM", label, clean end
-    if not first and search and guild then
+    if not first and (search or searchGuild) and guild then
         return "Guild", nil, text, nil, guildName
     end
+    if pvp then return "PvP", pvp, clean, rating end
     if first == "WTB" then return "WTB", nil, text, FindPrice(clean) end
     local raid = RaidLabel(msg)
     if boost or (sell and raid and raid:find("%d") and (run or not msg:find("|Hitem"))) then
@@ -144,11 +156,13 @@ function ns.Classify(msg)
     -- "ICC 25 HUNTER, 1 low in raid, BoE res, GS 5.5+ 24/25": a raid post
     -- without the word LFM. It has to name a raid with size, a class or role,
     -- and gearscore, reserves or the player count.
-    if raid and raid:find("%d") then
+    local seeker = typed:find("%f[%a]lf[gr]%f[%A]")          -- "any ICC 10 LFG rogue"
+    if raid and raid:find("%d") and not seeker then
         local details = ns.ParseDetails(msg)
         if #details.needs > 0 and (details.gear or #details.reserved > 0
             or clean:find("%d%s*/%s*25") or clean:find("%d%s*/%s*10")) then
             return "LFM", raid, clean
         end
     end
+    if social then return "Social", social, text end
 end

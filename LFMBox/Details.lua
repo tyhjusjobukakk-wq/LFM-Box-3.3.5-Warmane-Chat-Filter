@@ -64,9 +64,9 @@ Spec("uh uhdk udk unholy uholy", "Unholy DK", "DEATHKNIGHT", "Melee")
 Spec("bear", "Bear Druid", "DRUID", "Tank")
 Spec("rdruid rdudu rdru tree", "Resto Druid", "DRUID", "Healer")
 Spec("cat cats feral ferals", "Feral Druid", "DRUID", "Melee")
-Spec("boomie boomies boomy boomkin boomkins moonkin oomkin balance owl",
+Spec("boomie boomies bommie bommy bomie bomi boomy boomkin boomkins moonkin oomkin balance owl",
     "Balance Druid", "DRUID", "Ranged")
-Spec("rsham rshaman rshammy rsha", "Resto Shaman", "SHAMAN", "Healer")
+Spec("rsham rham rshaman rshammy rsha", "Resto Shaman", "SHAMAN", "Healer")
 Spec("enh enha enhance enhancement", "Enh Shaman", "SHAMAN", "Melee")
 Spec("ele elem elemental esham", "Ele Shaman", "SHAMAN", "Ranged")
 Spec("disco disc discipline dpriest", "Disc Priest", "PRIEST", "Healer")

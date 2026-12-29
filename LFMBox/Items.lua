@@ -5,8 +5,11 @@ local ADDON, ns = ...
 ---------------------------------------------------------------------------
 local UNITS = { stack = "stack", stacks = "stack", stk = "stack", st = "stack",
     each = "each", ea = "each", pc = "each", piece = "each" }
-local CURRENCY = { g = "gold", gold = "gold", golds = "gold", coin = "coins", coins = "coins" }
-local EDGE_WORDS = { wts = true, wtb = true, buying = true, selling = true, ["and"] = true,
+local CURRENCY = { g = "gold", gold = "gold", golds = "gold", coin = "coins", coins = "coins",
+    koin = "coins", koina = "coins", koins = "coins" }
+local EDGE_WORDS = { wtsell = true, wtsel = true, wtselling = true, wtss = true, wtbuy = true, wtbuying = true, wtbb = true,
+    wts = true, wtb = true, buying = true, selling = true,
+    prodajem = true, kupujem = true, vendo = true, compro = true, ["and"] = true,
     ["or"] = true, ["for"] = true, at = true, paying = true, pay = true, price = true, only = true,
     also = true, all = true, each = true, me = true, w = true, cod = true, stack = true, per = true,
     max = true, min = true, maximum = true, minimum = true, offer = true, offers = true, budget = true,
@@ -91,7 +94,7 @@ end
 -- What a post without links is about: the words after WTS or WTB
 local function Subject(text)
     local lower, from = text:lower(), nil
-    for _, word in ipairs({ "wts", "wtb", "selling", "buying" }) do
+    for _, word in ipairs({ "wts", "wtb", "wtsell", "wtsel", "wtselling", "wtss", "wtbuy", "wtbuying", "wtbb", "selling", "buying", "prodajem", "kupujem", "vendo", "compro" }) do
         local _, to = lower:find("%f[%a]" .. word .. "%f[%A]")
         if to and (not from or to < from) then from = to end
     end
@@ -212,6 +215,8 @@ function ns.ParseItems(msg)
         local name, amount = Subject(parts[1].text)
         if name then
             items[1] = { name = name, amount = amount, price = price }
+        elseif price and price:find("coins$") then
+            items[1] = { name = price }      -- "WTS 212 coins": the coins are the goods
         else
             total = price
         end
